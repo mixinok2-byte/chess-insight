@@ -104,37 +104,48 @@ object Analyzer {
 
     /** Эвристика жертвы: фигура отдана (не размен), её можно забрать,
      *  и это не компенсируется немедленным отыгрышем равного материала. */
-    private fun isSacrifice(plies: List<Ply>, i: Int): Boolean = try {
-        val b = Board()
-        var captured = 0
-        val last = Move(plies[i].uci, plies[i].mover)
-        for (k in 0..i) {
-            val m = Move(plies[k].uci, plies[k].mover)
-            if (k == i) {
-                captured = pv(b.getPiece(m.to).pieceType)
-                if (captured == 0 && b.getPiece(m.from).pieceType == PieceType.PAWN &&
-                    m.from.toString()[0] != m.to.toString()[0]) captured = 100 // взятие на проходе
+    private fun isSacrifice(plies: List<Ply>, i: Int): Boolean {
+        return try {
+            val b = Board()
+            var captured = 0
+            val last = Move(plies[i].uci, plies[i].mover)
+            for (k in 0..i) {
+                val m = Move(plies[k].uci, plies[k].mover)
+                if (k == i) {
+                    captured = pv(b.getPiece(m.to).pieceType)
+                    if (captured == 0 && b.getPiece(m.from).pieceType == PieceType.PAWN &&
+                        m.from.toString()[0] != m.to.toString()[0]) captured = 100 // взятие на проходе
+                }
+                if (!b.doMove(m)) return false
             }
-            if (!b.doMove(m)) return false
-        }
-        val v = pv(b.getPiece(last.to).pieceType)
-        if (v < 300 || v - captured < 200) false   // жертвуем минимум фигуру (не пешку и не размен)
-        else {
-            val caps = b.legalMoves().filter { it.to == last.to }
-            caps.isNotEmpty() && caps.any { cap ->
-                val attacker = pv(b.getPiece(cap.from).pieceType)
-                val b2 = b.clone(); b2.doMove(cap)
-                val defended = b2.legalMoves().any { it.to == last.to }
-                !defended || attacker < v
+            val v = pv(b.getPiece(last.to).pieceType)
+            if (v < 300 || v - captured < 200) false   // жертвуем минимум фигуру (не пешку и не размен)
+            else {
+                val caps = b.legalMoves().filter { it.to == last.to }
+                caps.isNotEmpty() && caps.any { cap ->
+                    val attacker = pv(b.getPiece(cap.from).pieceType)
+                    val b2 = b.clone()
+                    b2.doMove(cap)
+                    val defended = b2.legalMoves().any { it.to == last.to }
+                    !defended || attacker < v
+                }
             }
+        } catch (e: Exception) {
+            false
         }
-    } catch (e: Exception) { false }
+    }
 
     /** UCI -> SAN в контексте позиции (для подсказки «Лучше: …»). */
-    fun sanOf(fen: String, uci: String): String = try {
-        val b = Board(); b.loadFromFen(fen)
-        val m = b.fromUci(uci)
-        val ml = MoveList(fen); ml.add(m)
-        ml.toSanArray()[0]
-    } catch (e: Exception) { uci }
+    fun sanOf(fen: String, uci: String): String {
+        return try {
+            val b = Board()
+            b.loadFromFen(fen)
+            val m = Move(uci, b.sideToMove)
+            val ml = MoveList(fen)
+            ml.add(m)
+            ml.toSanArray()[0]
+        } catch (e: Exception) {
+            uci
+        }
+    }
 }
